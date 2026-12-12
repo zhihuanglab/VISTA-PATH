@@ -429,53 +429,9 @@ magnification you will run inference at.
 bash Scripts/finetune.sh
 ```
 
-These are the settings we used to fine-tune the released checkpoint on each
-pre-training dataset separately. Those datasets range from about 160 CSV rows (GlaS)
-to 840k (PANDA).
-
-| Setting | Value | Note |
-| --- | --- | --- |
-| GPUs | 1 | |
-| Effective batch | 64 (`--batch_size 32 --grad_accum_steps 2`) | Pre-training used 512. If you run out of memory, lower `--batch_size` and raise `--grad_accum_steps` to keep 64. |
-| Learning rate | 1e-5, linear decay | Pre-training's 1e-4, scaled linearly to batch 64 and rounded down. |
-| Warm-up | 10% of steps | |
-| Weight decay | 0.01 | |
-| Epochs | 10 | |
-| Trainable | Mask2Former image encoder, pixel decoder and transformer decoder, plus the prompt layers | The PLIP text encoder and the SAM box encoder stay frozen. |
-| Augmentation | Random 512x512 crops, flips, 90° rotations | |
-| Box prompt | Dropped in half of the batches (`--bbx_random 0.5`) | Use `1.0` if you will prompt with text only. |
-
 Without a validation set, training runs all epochs and keeps the last one. It is
 saved to `<output_dir>/final/pytorch_model.bin`, which `inference.py` and
 `inference_bbx.py` load with `--checkpoint_file`.
-
-### Small datasets
-
-On a small dataset (a few hundred images or fewer), hold out some images to
-choose the epoch and stop when the model starts to overfit:
-
-```
-accelerate launch --num_processes 1 finetune.py \
-    --train_csv MyDataset_train.csv --json_dir ./idx_to_names \
-    --output_dir ./checkpoints/finetune_MyDataset \
-    --val_fraction 0.2 --num_epochs 30 --early_stopping_patience 5
-```
-
-| Option | Effect |
-| --- | --- |
-| `--val_fraction 0.2` | Holds out 20% of the images, with every class row of an image on the same side. The split is saved as `split_train.csv` / `split_val.csv`. |
-| `--val_csv val.csv` | Uses your own validation CSV instead. |
-| `--early_stopping_patience 5` | Stops after 5 epochs without a better validation Dice. |
-| `--eval_with_box` | Validates with text and box prompts. The default is text only. |
-| `--freeze_encoder` | Freezes the Swin image encoder, which cuts the trainable parameters from 69M to 20M. Try it if the model still overfits. |
-| `--encoder_lr_scale 0.1` | Trains the image encoder at a tenth of the learning rate instead of freezing it. |
-
-With a validation set, the script evaluates the released weights before
-training. It then reports the validation loss and Dice of the target class after
-every epoch (`eval_log.csv`) and saves the best epoch to `final/`. Compare that
-Dice with the starting value: if fine-tuning does not beat it, the released
-checkpoint is the better choice. Each validation sample takes a fixed crop, so
-the numbers are comparable across epochs.
 
 Run `python finetune.py --help` for all options.
 
